@@ -21,11 +21,31 @@ class MainActivity: Activity(){
  private fun dp(i:Int)=(i*resources.displayMetrics.density).toInt()
  private val palette=listOf("Lagoon" to 0xff66e6ca.toInt(),"Iris" to 0xffbea4ff.toInt(),"Ember" to 0xffffab7b.toInt(),"Glacier" to 0xff85cbff.toInt())
  private val themePrefs by lazy { getSharedPreferences("palette",0) }
- private val themeIndex get()=if(Edition.pro(this))themePrefs.getInt("choice",0).coerceIn(0,3) else 0
- private val blue get()=palette[themeIndex].second
- private fun gradient()=GradientDrawable(GradientDrawable.Orientation.TL_BR,intArrayOf(Color.rgb(Color.red(blue)/3,Color.green(blue)/3,Color.blue(blue)/3),0xff171f2a.toInt(),0xff10151e.toInt())).apply{cornerRadius=dp(24).toFloat();setStroke(dp(1),Color.argb(80,Color.red(blue),Color.green(blue),Color.blue(blue)))}
+ private val themeIndex get()=themePrefs.getInt("choice",0).coerceIn(0,3)
+ private val ui by lazy { getSharedPreferences("ui",0) }
+ private var cur:LensSettings?=null
+ private val blue get()=themePrefs.getInt("custom",0).let{ if(it!=0) it else palette[themeIndex].second }
+ private fun title()=(ui.getString("title","") ?: "").ifBlank{ if(Edition.pro(this)) "ChessLens Pro" else "ChessLens" }
+ private fun redraw(){ jobs.launch{ render(repo.flow.first()) } }
+ private fun pick(id:Int){ startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT).setType("image/*").addCategory(Intent.CATEGORY_OPENABLE),id) }
+ private fun askTitle(){
+  val input=EditText(this).apply{ setText(ui.getString("title","")); setSingleLine(true) }
+  AlertDialog.Builder(this).setTitle("Titre de l'app").setView(input)
+   .setPositiveButton("OK"){_,_-> ui.edit().putString("title",input.text.toString().trim()).apply(); redraw() }
+   .setNegativeButton("Annuler",null).show()
+ }
+ private fun askColor(){
+  val input=EditText(this).apply{ setHint("#66E6CA"); setSingleLine(true) }
+  AlertDialog.Builder(this).setTitle("Couleur perso (code hex)").setView(input)
+   .setPositiveButton("OK"){_,_->
+    val c=runCatching{ Color.parseColor(input.text.toString().trim().let{ if(it.startsWith("#")) it else "#"+it }) }.getOrNull()
+    if(c!=null){ themePrefs.edit().putInt("custom",c or (0xff shl 24)).apply(); jobs.launch{ repo.update{ it.copy(accent=blue) }; render(repo.flow.first()) } }
+   }
+   .setNegativeButton("Annuler",null).show()
+ }
+ private fun gradient()=GradientDrawable(GradientDrawable.Orientation.TL_BR,intArrayOf(Color.rgb(Color.red(blue)/3,Color.green(blue)/3,Color.blue(blue)/3),0xe6171f2a.toInt(),0xe610151e.toInt())).apply{cornerRadius=dp(24).toFloat();setStroke(dp(1),Color.argb(80,Color.red(blue),Color.green(blue),Color.blue(blue)))}
  private fun selectTheme(index:Int){
-  themePrefs.edit().putInt("choice",index).apply()
+  themePrefs.edit().putInt("choice",index).putInt("custom",0).apply()
   jobs.launch{repo.update{it.copy(accent=blue)};render(repo.flow.first())}
  }
  private fun bg(c:Int)=GradientDrawable().apply{setColor(c);cornerRadius=dp(18).toFloat()}
@@ -37,12 +57,12 @@ class MainActivity: Activity(){
  private fun stack()=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL}
  private fun add(view:View){page.addView(view,LinearLayout.LayoutParams(-1,-2).apply{bottomMargin=dp(10)})}
  private fun button(t:String,primary:Boolean=false,click:()->Unit)=Button(this).apply{
-  text=t;isAllCaps=false;minHeight=dp(52);textSize=16f;background=bg(if(primary)blue else 0xff19212c.toInt())
+  text=t;isAllCaps=false;minHeight=dp(52);textSize=16f;background=bg(if(primary)blue else 0xd919212c.toInt())
   setTextColor(if(primary)0xff081a1d.toInt() else Color.WHITE);setOnClickListener{click()}
  }
  private fun group(t:String,fill:LinearLayout.()->Unit){
   val inner=stack().apply{visibility=View.GONE;setPadding(dp(14),0,dp(14),dp(14));fill()}
-  add(stack().apply{background=bg(0xff151d28.toInt())
+  add(stack().apply{background=bg(0xd9151d28.toInt())
    addView(button("$t   ›"){val show=inner.visibility!=View.VISIBLE;inner.visibility=if(show)View.VISIBLE else View.GONE
     (getChildAt(0) as Button).text=t+if(show)"   ⌄" else "   ›"
     if(show && getSharedPreferences("ui",0).getBoolean("motion",true)){inner.alpha=0f;inner.animate().alpha(1f).setDuration(155).start()}
@@ -72,13 +92,19 @@ class MainActivity: Activity(){
  }
  private fun render(s:LensSettings){
   page.removeAllViews()
-  add(label(if(Edition.pro(this))"♞   ChessLens Pro" else "♞   ChessLens",29f,true).apply{setTextColor(blue)})
-  if(Edition.pro(this)){
+  cur=s
+  add(label("♞   "+title(),29f,true).apply{setTextColor(blue);setOnClickListener{askTitle()}})
+  val quick=LinearLayout(this)
+  listOf("Fond" to { pick(7) },"Icône" to { pick(8) },"Titre" to { askTitle() },"Couleur" to { askColor() }).forEach{ (n,a)->
+   quick.addView(button(n){ a() }.apply{ textSize=13f;setPadding(0,0,0,0) },LinearLayout.LayoutParams(0,-2,1f).apply{marginEnd=dp(4)})
+  }
+  add(quick)
+  run{
    val row=LinearLayout(this)
    palette.forEachIndexed{i,pair->
     row.addView(button(pair.first){selectTheme(i)}.apply{
      textSize=13f;setTextColor(if(i==themeIndex)0xff091016.toInt() else pair.second)
-     background=bg(if(i==themeIndex)pair.second else 0xff19212c.toInt())
+     background=bg(if(i==themeIndex)pair.second else 0xd919212c.toInt())
      isSelected=i==themeIndex;setPadding(0,0,0,0)
     },LinearLayout.LayoutParams(0,-2,1f).apply{marginEnd=dp(4)})
    }
@@ -108,14 +134,13 @@ class MainActivity: Activity(){
    slider("Arrow width",s.thickness.toInt(),2,12,1){v->save{it.copy(thickness=v.toFloat())}}
    toggle("Board outline",s.outline){v->save{it.copy(outline=v)}}
    toggle("Grid",s.grid){v->save{it.copy(grid=v)}}
-   if(!Edition.pro(this@MainActivity)){
-    addView(button("Mon fond d'écran"){startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT).setType("image/*").addCategory(Intent.CATEGORY_OPENABLE),7)})
-    addView(button("Réinitialiser le fond"){save{it.copy(wallpaper="")}})
-   }
-   if(Edition.pro(this@MainActivity)){
-    slider("Lens size",s.iconSize,28,64,2){v->save{it.copy(iconSize=v)}}
-    for((name,id) in listOf("Choose background" to 7,"Choose icon" to 8))addView(button(name){startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT).setType("image/*").addCategory(Intent.CATEGORY_OPENABLE),id)})
-    addView(button("Reset theme"){save{it.copy(wallpaper="",mascot="",iconSize=38)};selectTheme(0)})
+   run{
+    slider("Taille de l'icône",s.iconSize,28,64,2){v->save{it.copy(iconSize=v)}}
+    for((name,id) in listOf("Choisir le fond" to 7,"Choisir l'icône" to 8))addView(button(name){startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT).setType("image/*").addCategory(Intent.CATEGORY_OPENABLE),id)})
+    addView(button("Modifier le titre"){askTitle()})
+    addView(button("Couleur perso"){askColor()})
+    slider("Assombrir le fond",ui.getInt("dim",40),0,80,10){v->ui.edit().putInt("dim",v).apply();cur?.let{applyWall(it)}}
+    addView(button("Réinitialiser le thème"){ui.edit().remove("title").remove("dim").apply();save{it.copy(wallpaper="",mascot="",iconSize=38)};selectTheme(0)})
    }
   }
   group("Setup & help"){
@@ -128,6 +153,19 @@ class MainActivity: Activity(){
    addView(label("ChessLens 1.0.5.4 · Includes Stockfish 19 under GPLv3",13f))
   }
   add(button("Share or import settings"){ConfigFiles.open(this)})
+  applyWall(s)
+ }
+ private fun applyWall(s:LensSettings){
+  val root=page.parent as? ScrollView ?: return
+  if(s.wallpaper.isEmpty()){root.setBackgroundColor(0xff0a1018.toInt());return}
+  jobs.launch{
+   val bmp=withContext(Dispatchers.IO){runCatching{Winter.image(this@MainActivity,s.wallpaper,1600)}.getOrNull()}
+   if(bmp!=null){
+    val d=android.graphics.drawable.BitmapDrawable(resources,bmp)
+    d.setColorFilter(Color.argb(ui.getInt("dim",40)*255/100,0,0,0),PorterDuff.Mode.SRC_ATOP)
+    root.background=d
+   }
+  }
  }
  private fun refresh(){
   if(!::start.isInitialized)return
@@ -150,7 +188,7 @@ class MainActivity: Activity(){
   if(code==1){startForegroundService(Intent(this,ScreenCaptureService::class.java).putExtra("resultCode",result).putExtra("data",data));moveTaskToBack(true);return}
   val uri=data.data?:return
   if(code==4)jobs.launch(Dispatchers.IO){contentResolver.openOutputStream(uri)?.use{out->assets.open("ChessLens-source.zip").use{it.copyTo(out)}}}
-  if(code==7||code==8)runCatching{contentResolver.takePersistableUriPermission(uri,Intent.FLAG_GRANT_READ_URI_PERMISSION);save{if(code==7)it.copy(wallpaper=uri.toString()) else it.copy(mascot=uri.toString())}}
+  if(code==7||code==8)runCatching{contentResolver.takePersistableUriPermission(uri,Intent.FLAG_GRANT_READ_URI_PERMISSION);jobs.launch{repo.update{if(code==7)it.copy(wallpaper=uri.toString()) else it.copy(mascot=uri.toString())};render(repo.flow.first())}}
  }
  override fun onDestroy(){jobs.cancel();super.onDestroy()}
 }
