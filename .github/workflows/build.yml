@@ -12,7 +12,7 @@ jobs:
           java-version: 17
       - name: Extraire le projet et remplacer MainActivity.kt
         run: |
-          unzip -q ChessLens-source.zip
+          unzip -q ChessLens-source*
           cp MainActivity.kt ChessLens/app/src/main/java/com/chesslens/MainActivity.kt
       - name: Compiler
         working-directory: ChessLens
