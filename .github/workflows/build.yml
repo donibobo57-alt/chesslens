@@ -14,6 +14,7 @@ jobs:
         run: |
           unzip -q ChessLens-source*
           cp MainActivity.kt ChessLens/app/src/main/java/com/chesslens/MainActivity.kt
+          rm -f ChessLens/app/src/main/java/com/chesslens/TrainingSetup.kt
       - name: Compiler
         working-directory: ChessLens
         run: |
