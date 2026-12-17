@@ -10,14 +10,16 @@ jobs:
         with:
           distribution: temurin
           java-version: 17
-      - uses: android-actions/setup-android@v3
       - name: Extraire le projet et remplacer MainActivity.kt
         run: |
           unzip -q ChessLens-source.zip
           cp MainActivity.kt ChessLens/app/src/main/java/com/chesslens/MainActivity.kt
       - name: Compiler
         working-directory: ChessLens
-        run: chmod +x gradlew && ./gradlew assembleDebug
+        run: |
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
+          chmod +x gradlew
+          ./gradlew assembleDebug --no-daemon
       - uses: actions/upload-artifact@v4
         with:
           name: ChessLens-debug-apk
