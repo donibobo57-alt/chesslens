@@ -10,11 +10,21 @@ jobs:
         with:
           distribution: temurin
           java-version: 17
-      - name: Extraire le projet et remplacer MainActivity.kt
+      - name: Extraire le projet et remplacer les fichiers
         run: |
           unzip -q ChessLens-source*
           cp MainActivity.kt ChessLens/app/src/main/java/com/chesslens/MainActivity.kt
+          cp AndroidManifest.xml ChessLens/app/src/main/AndroidManifest.xml
+          rm -f ChessLens/app/src/main/res/drawable/ic_chesslens.xml
+          cp ic_chesslens.png ChessLens/app/src/main/res/drawable/ic_chesslens.png
           rm -f ChessLens/app/src/main/java/com/chesslens/TrainingSetup.kt
+      - name: Supprimer la mise a jour et changer le titre
+        run: |
+          sed -i 's/static void updates(Activity a){/static void updates(Activity a){ if(true)return;/' ChessLens/app/src/main/java/com/chesslens/Edition.java
+          cd ChessLens/app/src/main
+          sed -i 's/ChessLens\([ "]\)/Chess Vision\1/g' java/com/chesslens/MainActivity.kt java/com/chesslens/LaunchIntro.kt java/com/chesslens/ScreenCaptureService.kt java/com/chesslens/OverlayService.kt java/com/chesslens/ConfigFiles.kt res/values/access.xml
+          cd -
+          grep -n "if(true)return" ChessLens/app/src/main/java/com/chesslens/Edition.java
       - name: Compiler
         working-directory: ChessLens
         run: |
@@ -25,3 +35,4 @@ jobs:
         with:
           name: ChessLens-debug-apk
           path: ChessLens/app/build/outputs/apk/debug/*.apk
+          
