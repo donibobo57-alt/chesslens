@@ -1,0 +1,4 @@
+{
+  "format":"ChessLens","version":1,
+  "settings":{"elo":1600,"depth":14,"ms":600,"count":1,"opacity":60,"hint":false,"club":true}
+}

@@ -1,0 +1,1 @@
+0.1.2 validation scope: existing host regressions plus focused arbitrary-FEN/opponent-first/UCI-cancellation and invalid-FEN checks. Final build results are checked before delivery. No native engine rebuild, emulator, instrumentation or physical-device verification was performed. Runtime acceptance criteria require the user's phone testing.
