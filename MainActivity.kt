@@ -29,16 +29,24 @@ class MainActivity: Activity(){
  private lateinit var note:TextView
  private fun dp(i:Int)=(i*resources.displayMetrics.density).toInt()
  private val palette=listOf("Lagon" to 0xff66e6ca.toInt(),"Iris" to 0xffbea4ff.toInt(),"Braise" to 0xffffab7b.toInt(),"Glacier" to 0xff85cbff.toInt())
+ private val fonts=listOf("Normale" to "","Fine" to "sans-serif-light","Condensée" to "sans-serif-condensed","Serif" to "serif","Mono" to "monospace","Manuscrite" to "casual")
  private val themePrefs by lazy { getSharedPreferences("palette",0) }
  private val themeIndex get()=themePrefs.getInt("choice",0).coerceIn(0,3)
  private val ui by lazy { getSharedPreferences("ui",0) }
  private var cur:LensSettings?=null
  private val open=mutableSetOf<String>()
  private val night=0xff0a1018.toInt()
+ private val ink=0xfff2f5f8.toInt()
  private val muted=0xff8d98a6.toInt()
  private val blue get()=themePrefs.getInt("custom",0).let{ if(it!=0) it else palette[themeIndex].second }
+ private fun soft(a:Int)=Color.argb(a,Color.red(blue),Color.green(blue),Color.blue(blue))
  private fun motion()=ui.getBoolean("motion",true)
  private fun toast(t:String)=Toast.makeText(this,t,Toast.LENGTH_SHORT).show()
+ private fun face(heavy:Boolean=false):Typeface{
+  val fam=ui.getString("font","") ?: ""
+  return if(fam.isEmpty()) Typeface.create(if(heavy)"sans-serif-medium" else "sans-serif",if(heavy)Typeface.BOLD else Typeface.NORMAL)
+  else Typeface.create(fam,if(heavy)Typeface.BOLD else Typeface.NORMAL)
+ }
  private fun title()=(ui.getString("title","") ?: "").ifBlank{ if(Edition.pro(this)) "ChessLens Pro" else "ChessLens" }
  private fun redraw(){ jobs.launch{ render(repo.flow.first()) } }
  private fun pick(id:Int){ startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT).setType("image/*").addCategory(Intent.CATEGORY_OPENABLE),id) }
@@ -46,6 +54,10 @@ class MainActivity: Activity(){
   val input=EditText(this).apply{ setText(ui.getString("title","")); setSingleLine(true) }
   AlertDialog.Builder(this).setTitle("Titre de l'app").setView(input)
    .setPositiveButton("OK"){_,_-> ui.edit().putString("title",input.text.toString().trim()).apply(); redraw() }
+   .setNegativeButton("Annuler",null).show()
+ }
+ private fun askFont(){
+  AlertDialog.Builder(this).setTitle("Police").setItems(fonts.map{it.first}.toTypedArray()){_,i->ui.edit().putString("font",fonts[i].second).apply();redraw()}
    .setNegativeButton("Annuler",null).show()
  }
  private fun askColor(){
@@ -57,16 +69,36 @@ class MainActivity: Activity(){
    }
    .setNegativeButton("Annuler",null).show()
  }
- private fun gradient()=GradientDrawable(GradientDrawable.Orientation.TL_BR,intArrayOf(Color.rgb(Color.red(blue)/3,Color.green(blue)/3,Color.blue(blue)/3),0xe6171f2a.toInt(),0xe610151e.toInt())).apply{cornerRadius=dp(26).toFloat();setStroke(dp(1),Color.argb(90,Color.red(blue),Color.green(blue),Color.blue(blue)))}
  private fun selectTheme(index:Int){
   themePrefs.edit().putInt("choice",index).putInt("custom",0).apply()
   jobs.launch{repo.update{it.copy(accent=blue)};render(repo.flow.first())}
  }
+
+ // ---- Verre transparent ----
+ private fun glass(r:Int=24)=GradientDrawable(GradientDrawable.Orientation.TL_BR,intArrayOf(soft(46),Color.argb(78,16,21,30))).apply{cornerRadius=dp(r).toFloat();setStroke(dp(1),soft(80))}
+ private fun gradient()=GradientDrawable(GradientDrawable.Orientation.TL_BR,intArrayOf(Color.argb(150,Color.red(blue)/3,Color.green(blue)/3,Color.blue(blue)/3),0x73171f2a,0x6610151e)).apply{cornerRadius=dp(26).toFloat();setStroke(dp(1),soft(100))}
  private fun bg(c:Int,r:Int=18)=GradientDrawable().apply{setColor(c);cornerRadius=dp(r).toFloat()}
  private fun rip(c:Int,r:Int=18)=RippleDrawable(ColorStateList.valueOf(0x33ffffff),bg(c,r),null)
+ private fun ghost(r:Int=16)=RippleDrawable(ColorStateList.valueOf(0x33ffffff),GradientDrawable().apply{setColor(Color.argb(38,255,255,255));cornerRadius=dp(r).toFloat();setStroke(dp(1),soft(70))},null)
+
+ /** Applique le style verre aux composants de MistakeLevel sans toucher à son code. */
+ private fun skin(v:View){
+  when(v){
+   is CompoundButton->{
+    v.setTextColor(ink);v.typeface=face()
+    val st=arrayOf(intArrayOf(android.R.attr.state_checked),intArrayOf())
+    if(v is Switch){v.thumbTintList=ColorStateList(st,intArrayOf(blue,muted));v.trackTintList=ColorStateList(st,intArrayOf(soft(110),0xff2a3442.toInt()))}
+    else v.buttonTintList=ColorStateList(st,intArrayOf(blue,muted))
+   }
+   is Button->{v.isAllCaps=false;v.stateListAnimator=null;v.background=ghost();v.setTextColor(ink);v.typeface=face(true)}
+   is SeekBar->{v.progressTintList=ColorStateList.valueOf(blue);v.thumbTintList=ColorStateList.valueOf(blue);v.progressBackgroundTintList=ColorStateList.valueOf(0x44ffffff)}
+   is TextView->{v.setTextColor(if(v.textSize<=dp(13))muted else ink);v.typeface=face()}
+  }
+  if(v is ViewGroup)for(i in 0 until v.childCount)skin(v.getChildAt(i))
+ }
+
  private fun label(t:String,size:Float=15f,heavy:Boolean=false)=TextView(this).apply{
-  text=t;textSize=size;setTextColor(if(heavy)Color.WHITE else muted)
-  if(heavy)typeface=Typeface.create("sans-serif-medium",Typeface.BOLD)
+  text=t;textSize=size;setTextColor(if(heavy)ink else muted);typeface=face(heavy)
   setLineSpacing(0f,1.12f)
   setPadding(dp(6),dp(6),dp(6),dp(6))
  }
@@ -74,9 +106,9 @@ class MainActivity: Activity(){
  private fun add(view:View){page.addView(view,LinearLayout.LayoutParams(-1,-2).apply{bottomMargin=dp(12)})}
  private fun button(t:String,primary:Boolean=false,click:()->Unit)=Button(this).apply{
   text=t;isAllCaps=false;stateListAnimator=null;minHeight=dp(if(primary)58 else 50);textSize=if(primary)17f else 15f
-  typeface=Typeface.create("sans-serif-medium",Typeface.NORMAL)
-  background=rip(if(primary)blue else 0xff1a2330.toInt(),if(primary)20 else 16)
-  setTextColor(if(primary)0xff081a1d.toInt() else 0xfff2f5f8.toInt());setOnClickListener{click()}
+  typeface=face(true)
+  background=if(primary)rip(blue,20) else ghost()
+  setTextColor(if(primary)0xff081a1d.toInt() else ink);setOnClickListener{click()}
  }
  private fun group(t:String,fill:LinearLayout.()->Unit){
   val inner=stack().apply{visibility=if(t in open)View.VISIBLE else View.GONE;setPadding(dp(14),0,dp(14),dp(14));fill()}
@@ -87,20 +119,20 @@ class MainActivity: Activity(){
    inner.visibility=if(show)View.VISIBLE else View.GONE
    head.text=t+if(show)"   ⌄" else "   ›"
   }.apply{gravity=Gravity.START or Gravity.CENTER_VERTICAL;setPadding(dp(18),0,dp(18),0);background=rip(Color.TRANSPARENT,24)}
-  add(stack().apply{background=bg(0xd9131a24.toInt(),24);addView(head);addView(inner)})
+  add(stack().apply{background=glass();addView(head);addView(inner)})
  }
  private fun LinearLayout.toggle(t:String,on:Boolean,change:(Boolean)->Unit){
-  addView(Switch(this@MainActivity).apply{text=t;textSize=15f;minHeight=dp(52);setTextColor(0xfff2f5f8.toInt());isChecked=on
+  addView(Switch(this@MainActivity).apply{text=t;textSize=15f;minHeight=dp(52);setTextColor(ink);typeface=face();isChecked=on
    val st=arrayOf(intArrayOf(android.R.attr.state_checked),intArrayOf())
    thumbTintList=ColorStateList(st,intArrayOf(blue,muted))
-   trackTintList=ColorStateList(st,intArrayOf(Color.argb(110,Color.red(blue),Color.green(blue),Color.blue(blue)),0xff2a3442.toInt()))
+   trackTintList=ColorStateList(st,intArrayOf(soft(110),0xff2a3442.toInt()))
    setOnCheckedChangeListener{_,v->change(v)}})
  }
  private fun LinearLayout.slider(t:String,v:Int,low:Int,high:Int,step:Int,change:(Int)->Unit){
   val title=label("$t · $v");addView(title)
   addView(SeekBar(this@MainActivity).apply{max=(high-low)/step;progress=(v-low)/step;minimumHeight=dp(44)
    progressTintList=ColorStateList.valueOf(blue);thumbTintList=ColorStateList.valueOf(blue)
-   progressBackgroundTintList=ColorStateList.valueOf(0xff2a3442.toInt())
+   progressBackgroundTintList=ColorStateList.valueOf(0x44ffffff)
    setOnSeekBarChangeListener(object:SeekBar.OnSeekBarChangeListener{
     override fun onStartTrackingTouch(bar:SeekBar){}
     override fun onProgressChanged(bar:SeekBar,pos:Int,user:Boolean){title.text="$t · "+(low+pos*step)}
@@ -135,8 +167,8 @@ class MainActivity: Activity(){
   cur=s
   add(label("♞   "+title(),29f,true).apply{setTextColor(blue);setOnClickListener{askTitle()}})
   val quick=LinearLayout(this)
-  listOf("Fond" to { pick(7) },"Icône" to { pick(8) },"Titre" to { askTitle() },"Couleur" to { askColor() }).forEach{ (n,a)->
-   quick.addView(button(n){ a() }.apply{ textSize=13f;setPadding(0,0,0,0) },LinearLayout.LayoutParams(0,-2,1f).apply{marginEnd=dp(6)})
+  listOf("Fond" to { pick(7) },"Icône" to { pick(8) },"Titre" to { askTitle() },"Couleur" to { askColor() },"Police" to { askFont() }).forEach{ (n,a)->
+   quick.addView(button(n){ a() }.apply{ textSize=12f;setPadding(0,0,0,0) },LinearLayout.LayoutParams(0,-2,1f).apply{marginEnd=dp(5)})
   }
   add(quick)
   run{
@@ -144,7 +176,7 @@ class MainActivity: Activity(){
    palette.forEachIndexed{i,pair->
     row.addView(button(pair.first){selectTheme(i)}.apply{
      textSize=13f;setTextColor(if(i==themeIndex)0xff091016.toInt() else pair.second)
-     background=rip(if(i==themeIndex)pair.second else 0xff1a2330.toInt())
+     background=if(i==themeIndex)rip(pair.second) else ghost(18)
      isSelected=i==themeIndex;setPadding(0,0,0,0)
     },LinearLayout.LayoutParams(0,-2,1f).apply{marginEnd=dp(6)})
    }
@@ -154,7 +186,8 @@ class MainActivity: Activity(){
    background=gradient();setPadding(dp(18),dp(16),dp(18),dp(16))
    addView(label("Moteur sur l'appareil",13f).apply{setTextColor(blue)});addView(label("ChessLens Human 1.0",23f,true))
    addView(label("Analyse de position avec des choix proches d'un humain."))
-   addView(MistakeLevel(this@MainActivity) {})
+   val ml=MistakeLevel(this@MainActivity) {}
+   addView(ml);skin(ml);ml.post{skin(ml)}
    addView(label("Probabilité d'un coup plus faible quand une alternative correcte existe. S'applique aux flèches et au jeu automatique.",13f))
   })
   note=label("").apply{gravity=Gravity.CENTER};add(note)
@@ -176,7 +209,7 @@ class MainActivity: Activity(){
    toggle("Grille",s.grid){v->save{it.copy(grid=v)}}
    slider("Taille de l'icône",s.iconSize,28,64,2){v->save{it.copy(iconSize=v)}}
    slider("Assombrir le fond",ui.getInt("dim",40),0,80,10){v->ui.edit().putInt("dim",v).apply();cur?.let{applyWall(it)}}
-   addView(button("Réinitialiser le thème"){ui.edit().remove("title").remove("dim").apply();save{it.copy(wallpaper="",mascot="",iconSize=38)};selectTheme(0)},LinearLayout.LayoutParams(-1,-2).apply{topMargin=dp(8)})
+   addView(button("Réinitialiser le thème"){ui.edit().remove("title").remove("dim").remove("font").apply();save{it.copy(wallpaper="",mascot="",iconSize=38)};selectTheme(0)},LinearLayout.LayoutParams(-1,-2).apply{topMargin=dp(8)})
   }
   group("Sauvegardes"){
    addView(label("Tes réglages sont sauvegardés automatiquement sur ce téléphone quand tu quittes l'app. Aucun compte.",13f))
@@ -268,40 +301,4 @@ object Backups{
   val body=encode(c,s).toString(2)
   val latest=files(c).firstOrNull()
   if(latest!=null&&runCatching{latest.readText()}.getOrNull()==body)return false
-  val stamp=SimpleDateFormat("yyyyMMdd-HHmmss",Locale.US).format(Date())
-  File(dir(c),"$stamp-${if(manual)"m" else "a"}.json").writeText(body)
-  files(c).drop(KEEP).forEach{it.delete()}
-  return true
- }
- private fun merge(s:LensSettings,json:JSONObject):LensSettings{
-  val set=json.optJSONObject("settings") ?: return s
-  val out=s.copy()
-  fields().forEach{f->
-   if(!set.has(f.name))return@forEach
-   f.isAccessible=true
-   runCatching{when(f.type){
-    Int::class.javaPrimitiveType->f.setInt(out,set.getInt(f.name))
-    Long::class.javaPrimitiveType->f.setLong(out,set.getLong(f.name))
-    Boolean::class.javaPrimitiveType->f.setBoolean(out,set.getBoolean(f.name))
-    Float::class.javaPrimitiveType->f.setFloat(out,set.getDouble(f.name).toFloat())
-    Double::class.javaPrimitiveType->f.setDouble(out,set.getDouble(f.name))
-    String::class.java->f.set(out,set.getString(f.name))
-   }}
-  }
-  return out
- }
- suspend fun restore(c:Context,repo:SettingsRepository,text:String):Boolean{
-  val json=JSONObject(text)
-  if(json.optString("app")!="ChessLens")return false
-  save(c,repo.flow.first(),false)
-  val prefs=json.optJSONObject("prefs")
-  prefNames.forEach{n->
-   val o=prefs?.optJSONObject(n) ?: return@forEach
-   val e=c.getSharedPreferences(n,0).edit().clear()
-   o.keys().forEach{k->when(val v=o.get(k)){is Int->e.putInt(k,v);is Long->e.putLong(k,v);is Boolean->e.putBoolean(k,v);is String->e.putString(k,v);is Double->e.putFloat(k,v.toFloat())}}
-   e.apply()
-  }
-  repo.update{merge(it,json)}
-  return true
- }
-}
+  val stamp=SimpleDateFormat("yyyyMMdd-HHmm
