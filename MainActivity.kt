@@ -28,10 +28,13 @@ class MainActivity: Activity(){
  private lateinit var start:Button
  private lateinit var note:TextView
  private fun dp(i:Int)=(i*resources.displayMetrics.density).toInt()
- private val palette=listOf("Lagon" to 0xff66e6ca.toInt(),"Iris" to 0xffbea4ff.toInt(),"Braise" to 0xffffab7b.toInt(),"Glacier" to 0xff85cbff.toInt())
+ private val palette=listOf(
+  "Lagon" to 0xff66e6ca.toInt(),"Iris" to 0xffbea4ff.toInt(),"Braise" to 0xffffab7b.toInt(),"Glacier" to 0xff85cbff.toInt(),
+  "Rose" to 0xffff8fb8.toInt(),"Citron" to 0xfff2e26b.toInt(),"Menthe" to 0xff9bf08a.toInt(),"Corail" to 0xffff7b7b.toInt(),
+  "Violet" to 0xffa96bff.toInt(),"Turquoise" to 0xff4fd8e8.toInt(),"Or" to 0xffe8b85a.toInt(),"Blanc" to 0xffe8eef5.toInt())
  private val fonts=listOf("Normale" to "","Fine" to "sans-serif-light","Condensée" to "sans-serif-condensed","Serif" to "serif","Mono" to "monospace","Manuscrite" to "casual")
  private val themePrefs by lazy { getSharedPreferences("palette",0) }
- private val themeIndex get()=themePrefs.getInt("choice",0).coerceIn(0,3)
+ private val themeIndex get()=themePrefs.getInt("choice",0).coerceIn(0,palette.size-1)
  private val ui by lazy { getSharedPreferences("ui",0) }
  private var cur:LensSettings?=null
  private val open=mutableSetOf<String>()
@@ -110,6 +113,23 @@ class MainActivity: Activity(){
   background=if(primary)rip(blue,20) else ghost()
   setTextColor(if(primary)0xff081a1d.toInt() else ink);setOnClickListener{click()}
  }
+ private fun LinearLayout.action(t:String,click:()->Unit){
+  addView(button(t,false,click),LinearLayout.LayoutParams(-1,-2).apply{topMargin=dp(10)})
+ }
+ /** Deux boutons côte à côte, bien espacés. */
+ private fun LinearLayout.duo(a:String,fa:()->Unit,b:String,fb:()->Unit){
+  addView(LinearLayout(this@MainActivity).apply{
+   addView(button(a,false,fa),LinearLayout.LayoutParams(0,-2,1f).apply{marginEnd=dp(6)})
+   addView(button(b,false,fb),LinearLayout.LayoutParams(0,-2,1f).apply{marginStart=dp(6)})
+  },LinearLayout.LayoutParams(-1,-2).apply{topMargin=dp(10)})
+ }
+ private fun swatch(name:String,col:Int,on:Boolean,click:()->Unit)=LinearLayout(this).apply{
+  orientation=LinearLayout.VERTICAL;gravity=Gravity.CENTER;setPadding(0,dp(6),0,dp(6))
+  val dot=View(this@MainActivity).apply{background=GradientDrawable().apply{shape=GradientDrawable.OVAL;setColor(col);if(on)setStroke(dp(3),Color.WHITE) else setStroke(dp(1),0x44ffffff)}}
+  addView(dot,LinearLayout.LayoutParams(dp(42),dp(42)))
+  addView(TextView(this@MainActivity).apply{text=name;textSize=11f;setTextColor(if(on)ink else muted);typeface=face();gravity=Gravity.CENTER;setPadding(0,dp(6),0,0)})
+  setOnClickListener{click()}
+ }
  private fun group(t:String,fill:LinearLayout.()->Unit){
   val inner=stack().apply{visibility=if(t in open)View.VISIBLE else View.GONE;setPadding(dp(14),0,dp(14),dp(14));fill()}
   lateinit var head:Button
@@ -166,30 +186,31 @@ class MainActivity: Activity(){
   page.removeAllViews()
   cur=s
   add(label("♞   "+title(),29f,true).apply{setTextColor(blue);setOnClickListener{askTitle()}})
-  val quick=LinearLayout(this)
-  listOf("Fond" to { pick(7) },"Icône" to { pick(8) },"Titre" to { askTitle() },"Couleur" to { askColor() },"Police" to { askFont() }).forEach{ (n,a)->
-   quick.addView(button(n){ a() }.apply{ textSize=12f;setPadding(0,0,0,0) },LinearLayout.LayoutParams(0,-2,1f).apply{marginEnd=dp(5)})
-  }
-  add(quick)
-  run{
-   val row=LinearLayout(this)
-   palette.forEachIndexed{i,pair->
-    row.addView(button(pair.first){selectTheme(i)}.apply{
-     textSize=13f;setTextColor(if(i==themeIndex)0xff091016.toInt() else pair.second)
-     background=if(i==themeIndex)rip(pair.second) else ghost(18)
-     isSelected=i==themeIndex;setPadding(0,0,0,0)
-    },LinearLayout.LayoutParams(0,-2,1f).apply{marginEnd=dp(6)})
-   }
-   add(row)
-  }
+
+  // Carte Human : les réglages sont cachés derrière un bouton
   add(stack().apply{
    background=gradient();setPadding(dp(18),dp(16),dp(18),dp(16))
-   addView(label("Moteur sur l'appareil",13f).apply{setTextColor(blue)});addView(label("ChessLens Human 1.0",23f,true))
+   addView(label("Moteur sur l'appareil",13f).apply{setTextColor(blue)})
+   addView(label("ChessLens Human 1.0",23f,true))
    addView(label("Analyse de position avec des choix proches d'un humain."))
    val ml=MistakeLevel(this@MainActivity) {}
-   addView(ml);skin(ml);ml.post{skin(ml)}
-   addView(label("Probabilité d'un coup plus faible quand une alternative correcte existe. S'applique aux flèches et au jeu automatique.",13f))
+   val box=stack().apply{
+    visibility=if("human" in open)View.VISIBLE else View.GONE
+    addView(ml)
+    addView(label("Probabilité d'un coup plus faible quand une alternative correcte existe. S'applique aux flèches et au jeu automatique.",13f))
+   }
+   lateinit var more:Button
+   more=button("Réglages Human"+if("human" in open)"   ⌄" else "   ›"){
+    if(motion())TransitionManager.beginDelayedTransition(page)
+    val show="human" !in open;if(show)open.add("human") else open.remove("human")
+    box.visibility=if(show)View.VISIBLE else View.GONE
+    more.text="Réglages Human"+if(show)"   ⌄" else "   ›"
+   }
+   addView(more,LinearLayout.LayoutParams(-1,-2).apply{topMargin=dp(10)})
+   addView(box)
+   skin(ml);ml.post{skin(ml)}
   })
+
   note=label("").apply{gravity=Gravity.CENTER};add(note)
   start=button("Démarrer la session",true){begin()};add(start);refresh()
   group("Analyse"){
@@ -209,25 +230,42 @@ class MainActivity: Activity(){
    toggle("Grille",s.grid){v->save{it.copy(grid=v)}}
    slider("Taille de l'icône",s.iconSize,28,64,2){v->save{it.copy(iconSize=v)}}
    slider("Assombrir le fond",ui.getInt("dim",40),0,80,10){v->ui.edit().putInt("dim",v).apply();cur?.let{applyWall(it)}}
-   addView(button("Réinitialiser le thème"){ui.edit().remove("title").remove("dim").remove("font").apply();save{it.copy(wallpaper="",mascot="",iconSize=38)};selectTheme(0)},LinearLayout.LayoutParams(-1,-2).apply{topMargin=dp(8)})
+   duo("Fond",{pick(7)},"Icône",{pick(8)})
+   duo("Titre",{askTitle()},"Police",{askFont()})
+   action("Réinitialiser le thème"){ui.edit().remove("title").remove("dim").remove("font").apply();save{it.copy(wallpaper="",mascot="",iconSize=38)};selectTheme(0)}
+  }
+  group("Couleurs"){
+   addView(label("Touche une couleur, ou entre ton propre code.",13f))
+   val custom=themePrefs.getInt("custom",0)
+   palette.chunked(4).forEachIndexed{r,rowItems->
+    addView(LinearLayout(this@MainActivity).apply{
+     rowItems.forEachIndexed{j,item->
+      val i=r*4+j
+      addView(swatch(item.first,item.second,custom==0&&i==themeIndex){selectTheme(i)},LinearLayout.LayoutParams(0,-2,1f))
+     }
+    })
+   }
+   addView(LinearLayout(this@MainActivity).apply{
+    addView(swatch("Perso",if(custom!=0)custom else 0xff2a3442.toInt(),custom!=0){askColor()},LinearLayout.LayoutParams(0,-2,1f))
+    addView(View(this@MainActivity),LinearLayout.LayoutParams(0,1,3f))
+   })
+   action("Entrer un code couleur"){askColor()}
   }
   group("Sauvegardes"){
    addView(label("Tes réglages sont sauvegardés automatiquement sur ce téléphone quand tu quittes l'app. Aucun compte.",13f))
-   for((n,a) in listOf<Pair<String,()->Unit>>(
-    "Sauvegarder maintenant" to { backupNow() },
-    "Restaurer une sauvegarde" to { askRestore() },
-    "Exporter vers un fichier" to { startActivityForResult(Intent(Intent.ACTION_CREATE_DOCUMENT).setType("application/json").addCategory(Intent.CATEGORY_OPENABLE).putExtra(Intent.EXTRA_TITLE,"ChessLens-reglages.json"),5) },
-    "Importer un fichier" to { startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT).setType("*/*").addCategory(Intent.CATEGORY_OPENABLE),6) },
-    "Partager ou importer des réglages" to { ConfigFiles.open(this@MainActivity) }
-   ))addView(button(n){a()},LinearLayout.LayoutParams(-1,-2).apply{topMargin=dp(8)})
+   action("Sauvegarder maintenant"){backupNow()}
+   action("Restaurer une sauvegarde"){askRestore()}
+   action("Exporter vers un fichier"){startActivityForResult(Intent(Intent.ACTION_CREATE_DOCUMENT).setType("application/json").addCategory(Intent.CATEGORY_OPENABLE).putExtra(Intent.EXTRA_TITLE,"ChessLens-reglages.json"),5)}
+   action("Importer un fichier"){startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT).setType("*/*").addCategory(Intent.CATEGORY_OPENABLE),6)}
+   action("Partager ou importer des réglages"){ConfigFiles.open(this@MainActivity)}
   }
   group("Aide"){
    addView(label("Démarre une session, puis ouvre un échiquier. Touche Lens pour régler l'échiquier et les pièces. Arrête le partage d'écran depuis la notification."))
    addView(label("L'entraînement contre bot utilise l'accessibilité pour les appuis. Appuie deux fois sur Volume + pour arrêter les coups automatiques."))
-   addView(button("Réglages d'accessibilité"){startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))})
+   action("Réglages d'accessibilité"){startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))}
    toggle("Promotion en dame",s.queenOnly){v->save{it.copy(queenOnly=v)}}
    if(Edition.pro(this@MainActivity))slider("Limite de parties (0 = illimité)",s.nightLimit,0,50,1){v->save{it.copy(nightLimit=v)}}
-   addView(button("Exporter le code source et les licences"){startActivityForResult(Intent(Intent.ACTION_CREATE_DOCUMENT).setType("application/zip").putExtra(Intent.EXTRA_TITLE,"ChessLens-source.zip"),4)},LinearLayout.LayoutParams(-1,-2).apply{topMargin=dp(8)})
+   action("Exporter le code source et les licences"){startActivityForResult(Intent(Intent.ACTION_CREATE_DOCUMENT).setType("application/zip").putExtra(Intent.EXTRA_TITLE,"ChessLens-source.zip"),4)}
    addView(label("ChessLens 1.0.5.4, inclut Stockfish 19 sous GPLv3",13f))
   }
   applyWall(s)
