@@ -129,13 +129,13 @@ class MainActivity: Activity(){
    setOnCheckedChangeListener{_,v->change(v)}})
  }
  private fun LinearLayout.slider(t:String,v:Int,low:Int,high:Int,step:Int,change:(Int)->Unit){
-  val title=label("$t · $v");addView(title)
+  val title=label(t+" · "+v);addView(title)
   addView(SeekBar(this@MainActivity).apply{max=(high-low)/step;progress=(v-low)/step;minimumHeight=dp(44)
    progressTintList=ColorStateList.valueOf(blue);thumbTintList=ColorStateList.valueOf(blue)
    progressBackgroundTintList=ColorStateList.valueOf(0x44ffffff)
    setOnSeekBarChangeListener(object:SeekBar.OnSeekBarChangeListener{
     override fun onStartTrackingTouch(bar:SeekBar){}
-    override fun onProgressChanged(bar:SeekBar,pos:Int,user:Boolean){title.text="$t · "+(low+pos*step)}
+    override fun onProgressChanged(bar:SeekBar,pos:Int,user:Boolean){title.text=t+" · "+(low+pos*step)}
     override fun onStopTrackingTouch(bar:SeekBar){change(low+bar.progress*step)}
    })
   })
@@ -282,7 +282,7 @@ object Backups{
   val n=f.nameWithoutExtension
   val d=runCatching{SimpleDateFormat("yyyyMMdd-HHmmss",Locale.US).parse(n.take(15))}.getOrNull() ?: return n
   val t=SimpleDateFormat("d MMM, HH:mm",Locale.getDefault()).format(d)
-  return if(n.endsWith("-m"))"$t (manuelle)" else t
+  return if(n.endsWith("-m")) t+" (manuelle)" else t
  }
  private fun fields()=LensSettings::class.java.declaredFields.filter{!Modifier.isStatic(it.modifiers)&&!it.isSynthetic}
  fun encode(c:Context,s:LensSettings):JSONObject{
@@ -301,4 +301,41 @@ object Backups{
   val body=encode(c,s).toString(2)
   val latest=files(c).firstOrNull()
   if(latest!=null&&runCatching{latest.readText()}.getOrNull()==body)return false
-  val stamp=SimpleDateFormat("yyyyMMdd-HHmm
+  val stamp=SimpleDateFormat("yyyyMMdd-HHmmss",Locale.US).format(Date())
+  val tag=if(manual) "m" else "a"
+  File(dir(c),stamp+"-"+tag+".json").writeText(body)
+  files(c).drop(KEEP).forEach{it.delete()}
+  return true
+ }
+ private fun merge(s:LensSettings,json:JSONObject):LensSettings{
+  val set=json.optJSONObject("settings") ?: return s
+  val out=s.copy()
+  fields().forEach{f->
+   if(!set.has(f.name))return@forEach
+   f.isAccessible=true
+   runCatching{when(f.type){
+    Int::class.javaPrimitiveType->f.setInt(out,set.getInt(f.name))
+    Long::class.javaPrimitiveType->f.setLong(out,set.getLong(f.name))
+    Boolean::class.javaPrimitiveType->f.setBoolean(out,set.getBoolean(f.name))
+    Float::class.javaPrimitiveType->f.setFloat(out,set.getDouble(f.name).toFloat())
+    Double::class.javaPrimitiveType->f.setDouble(out,set.getDouble(f.name))
+    String::class.java->f.set(out,set.getString(f.name))
+   }}
+  }
+  return out
+ }
+ suspend fun restore(c:Context,repo:SettingsRepository,text:String):Boolean{
+  val json=JSONObject(text)
+  if(json.optString("app")!="ChessLens")return false
+  save(c,repo.flow.first(),false)
+  val prefs=json.optJSONObject("prefs")
+  prefNames.forEach{n->
+   val o=prefs?.optJSONObject(n) ?: return@forEach
+   val e=c.getSharedPreferences(n,0).edit().clear()
+   o.keys().forEach{k->when(val v=o.get(k)){is Int->e.putInt(k,v);is Long->e.putLong(k,v);is Boolean->e.putBoolean(k,v);is String->e.putString(k,v);is Double->e.putFloat(k,v.toFloat())}}
+   e.apply()
+  }
+  repo.update{merge(it,json)}
+  return true
+ }
+}
